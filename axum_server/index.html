@@ -9,9 +9,14 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            height: 100vh;
             background-color: #f0f0f0;
             font-family: Arial, sans-serif;
+	    flex-direction: column;
+	    gap: 16px;
+	    margin: 0;
+	    padding: 12px;
+	    box-sizing: border-box;
+	    min-height: 100vh;
         }
         .controller {
             display: grid;
@@ -42,11 +47,16 @@
             user-select: none; /* Non-prefixed version, currently
                                         supported by Chrome, Edge, Opera and Firefox */
         }
+	.video-feed img {
+		display: block;
+		max-width: 100%;
+		height: auto;
+	}
     </style>
 </head>
 <body>
-<div>
-    <center><img src="stream.mjpg" width="640" width="480"></center>
+<div class="video-feed">
+    <center><img src="http://raspberrypi.local:8000/stream.mjpg" width="640" width="480"></center>
 </div>
 <div class="controller">
     <button class="noselect" ontouchstart="sendCommand('f')" ontouchend="sendCommand('s')" style="grid-row: 1; grid-column: 2;">Fwd</button>
@@ -61,9 +71,9 @@
 <script>
     function sendCommand(command) {
         if (command == 's') {
-            var url = `http://192.168.1.35:3000/stop`;
+            var url = `/stop`;
         } else {
-            var url = `http://192.168.1.35:3000/move/${command}`;
+            var url = `/move/${command}`;
         }
 
         fetch(url, {

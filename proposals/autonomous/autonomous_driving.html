@@ -1,0 +1,1732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scoutbot — AI + RPLIDAR Autonomous Driving Plan</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+      color: var(--foreground, #0f172a);
+      line-height: 1.45;
+      font-size: 13px;
+    }
+
+    .root {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+    }
+
+    .panel {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: var(--radius, 10px);
+      padding: 16px;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--foreground, #0f172a);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border, #e2e8f0);
+      background: var(--secondary, #f1f5f9);
+      color: var(--muted-foreground, #64748b);
+      white-space: nowrap;
+    }
+
+    .badge.existing {
+      border-color: var(--info, #3b82f6);
+      color: var(--info, #2563eb);
+      background: color-mix(in srgb, var(--info, #3b82f6) 12%, transparent);
+    }
+
+    .badge.lidar {
+      border-color: var(--success, #10b981);
+      color: var(--success, #059669);
+      background: color-mix(in srgb, var(--success, #10b981) 12%, transparent);
+    }
+
+    .badge.planned {
+      border-style: dashed;
+      border-color: var(--chart-3, #a855f7);
+      color: var(--chart-3, #a855f7);
+      background: color-mix(in srgb, var(--chart-3, #a855f7) 12%, transparent);
+    }
+
+    .badge.active {
+      border-color: var(--success, #10b981);
+      color: var(--success, #059669);
+      background: color-mix(in srgb, var(--success, #10b981) 14%, transparent);
+    }
+
+    /* Architecture pipeline */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .arch-node {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .arch-node.is-lidar {
+      border-color: var(--success, #10b981);
+      background: color-mix(in srgb, var(--success, #10b981) 7%, var(--secondary, #f8fafc));
+    }
+
+    .arch-node.is-planned {
+      border-style: dashed;
+      border-color: var(--chart-3, #a855f7);
+      background: color-mix(in srgb, var(--chart-3, #a855f7) 8%, var(--secondary, #f8fafc));
+    }
+
+    .arch-node.is-pulsing {
+      border-color: var(--primary, #2563eb);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring, #3b82f6) 35%, transparent);
+    }
+
+    .arch-step {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: var(--muted-foreground, #64748b);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .arch-name {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--foreground, #0f172a);
+    }
+
+    .arch-desc {
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+      line-height: 1.35;
+    }
+
+    .arch-meta {
+      margin-top: auto;
+      padding-top: 6px;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      color: var(--foreground, #334155);
+      opacity: 0.85;
+    }
+
+    .loop-bar {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: calc(var(--radius, 10px) - 2px);
+      background: var(--muted, #f1f5f9);
+      border: 1px solid var(--border, #e2e8f0);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .loop-bar code {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 11px;
+      background: var(--code-background, #e2e8f0);
+      color: var(--foreground, #0f172a);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* Controls */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+
+    .prompt-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .prompt-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted-foreground, #64748b);
+      margin-right: 2px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border, #cbd5e1);
+      background: var(--secondary, #f8fafc);
+      color: var(--foreground, #0f172a);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn:hover {
+      border-color: var(--primary, #2563eb);
+    }
+
+    .btn.selected {
+      background: var(--primary, #2563eb);
+      border-color: var(--primary, #2563eb);
+      color: var(--primary-foreground, #ffffff);
+    }
+
+    .btn.lidar-on {
+      border-color: var(--success, #10b981);
+      background: color-mix(in srgb, var(--success, #10b981) 16%, var(--secondary, #f8fafc));
+      color: var(--success, #059669);
+      font-weight: 600;
+    }
+
+    .btn.primary-action {
+      background: var(--primary, #2563eb);
+      border-color: var(--primary, #2563eb);
+      color: var(--primary-foreground, #ffffff);
+      font-weight: 600;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Simulator Layout */
+    .sim-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .map-box {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 10px;
+    }
+
+    .map-svg {
+      width: 100%;
+      height: 286px;
+      display: block;
+    }
+
+    .room-rect {
+      fill: var(--card, #ffffff);
+      stroke: var(--border, #94a3b8);
+      stroke-width: 1.5;
+      cursor: pointer;
+      transition: fill 0.2s ease, stroke 0.2s ease;
+    }
+
+    .room-rect:hover {
+      stroke: var(--primary, #2563eb);
+    }
+
+    .room-rect.is-current {
+      fill: color-mix(in srgb, var(--info, #3b82f6) 11%, var(--card, #ffffff));
+      stroke: var(--info, #3b82f6);
+      stroke-width: 2;
+    }
+
+    .room-rect.is-target {
+      fill: color-mix(in srgb, var(--success, #10b981) 12%, var(--card, #ffffff));
+      stroke: var(--success, #10b981);
+      stroke-width: 2;
+    }
+
+    .room-rect.is-inspected {
+      stroke: var(--chart-3, #a855f7);
+      stroke-width: 2;
+    }
+
+    .obstacle-rect {
+      fill: color-mix(in srgb, var(--warning, #f59e0b) 18%, var(--secondary, #e2e8f0));
+      stroke: var(--warning, #f59e0b);
+      stroke-width: 1;
+      pointer-events: none;
+    }
+
+    .room-title {
+      font-size: 11px;
+      font-weight: 700;
+      fill: var(--foreground, #0f172a);
+      pointer-events: none;
+    }
+
+    .room-sub {
+      font-size: 8.8px;
+      fill: var(--muted-foreground, #64748b);
+      pointer-events: none;
+    }
+
+    .doorway {
+      stroke: var(--card, #ffffff);
+      stroke-width: 5;
+      stroke-linecap: butt;
+    }
+
+    .doorway-gap {
+      stroke: var(--warning, #f59e0b);
+      stroke-width: 1.5;
+      stroke-dasharray: 2 2;
+    }
+
+    .map-legend {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border, #e2e8f0);
+      font-size: 10.5px;
+      color: var(--muted-foreground, #64748b);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    /* Telemetry Column */
+    .telemetry-col {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .subcard {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 10px 12px;
+    }
+
+    .subcard-label {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted-foreground, #64748b);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cam-frame {
+      background: var(--code-background, #0f172a);
+      border: 1px solid var(--border, #334155);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10.5px;
+      color: var(--foreground, #e2e8f0);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .cam-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .cam-tag {
+      color: var(--info, #3b82f6);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .cam-tag.lidar-tag {
+      color: var(--success, #10b981);
+    }
+
+    .cam-sight {
+      color: var(--muted-foreground, #94a3b8);
+      text-align: right;
+    }
+
+    .reasoning-text {
+      font-size: 11.5px;
+      color: var(--foreground, #0f172a);
+      margin: 0;
+    }
+
+    .motor-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .motor-key {
+      text-align: center;
+      padding: 5px 4px;
+      border-radius: 5px;
+      border: 1px solid var(--border, #cbd5e1);
+      background: var(--card, #ffffff);
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+      transition: all 0.15s ease;
+    }
+
+    .motor-key span {
+      display: block;
+      font-family: var(--font-sans, sans-serif);
+      font-size: 9px;
+      margin-top: 1px;
+    }
+
+    .motor-key.active {
+      background: var(--primary, #2563eb);
+      border-color: var(--primary, #2563eb);
+      color: var(--primary-foreground, #ffffff);
+      font-weight: 700;
+    }
+
+    /* Hardware role comparison */
+    .hw-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .hw-card {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .hw-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hw-card-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground, #0f172a);
+    }
+
+    .hw-list {
+      margin: 0;
+      padding-left: 15px;
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    /* Room description grid */
+    .rooms-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .room-card {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 9px 10px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .room-card:hover {
+      border-color: var(--primary, #2563eb);
+    }
+
+    .room-card.highlighted {
+      border-color: var(--chart-3, #a855f7);
+      background: color-mix(in srgb, var(--chart-3, #a855f7) 8%, var(--secondary, #f8fafc));
+    }
+
+    .room-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .room-card-name {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground, #0f172a);
+    }
+
+    .room-card-desc {
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+      margin: 0;
+      line-height: 1.35;
+    }
+
+    .room-card-links {
+      margin-top: 5px;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      color: var(--muted-foreground, #64748b);
+    }
+
+    /* Room Mapping Process */
+    .mapping-steps {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .map-step {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .map-step-num {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--success, #10b981);
+      text-transform: uppercase;
+    }
+
+    .map-step-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--foreground, #0f172a);
+    }
+
+    .map-step-desc {
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+      line-height: 1.35;
+    }
+
+    .stack-row {
+      margin-top: 10px;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 8px;
+    }
+
+    .stack-box {
+      background: var(--secondary, #f8fafc);
+      border: 1px solid var(--border, #e2e8f0);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      padding: 9px 11px;
+      font-size: 11px;
+      color: var(--muted-foreground, #64748b);
+    }
+
+    .stack-box strong {
+      color: var(--foreground, #0f172a);
+    }
+
+    .stack-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .pill-code {
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--code-background, #e2e8f0);
+      color: var(--foreground, #0f172a);
+      border: 1px solid var(--border, #cbd5e1);
+    }
+
+    /* Operator UI Mockup */
+    .ui-mockup {
+      border: 1px solid var(--border, #cbd5e1);
+      border-radius: calc(var(--radius, 10px) - 2px);
+      background: var(--secondary, #f8fafc);
+      overflow: hidden;
+    }
+
+    .ui-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--muted, #e2e8f0);
+      border-bottom: 1px solid var(--border, #cbd5e1);
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10.5px;
+      color: var(--muted-foreground, #475569);
+    }
+
+    .ui-body {
+      display: grid;
+      grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.35fr);
+      gap: 12px;
+      padding: 12px;
+      align-items: start;
+    }
+
+    .ui-cam-box {
+      background: var(--code-background, #0f172a);
+      border: 1px solid var(--border, #334155);
+      border-radius: 6px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .ui-cam-meta {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      color: var(--muted-foreground, #94a3b8);
+    }
+
+    .ui-cam-view {
+      height: 74px;
+      border-radius: 4px;
+      border: 1px dashed var(--border, #334155);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 6px;
+      font-size: 11px;
+      color: var(--muted-foreground, #94a3b8);
+    }
+
+    .ui-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .ui-pad-btn {
+      appearance: none;
+      border: 1px solid var(--border, #cbd5e1);
+      background: var(--card, #ffffff);
+      color: var(--foreground, #0f172a);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 7px 4px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .ui-pad-btn:hover {
+      border-color: var(--primary, #2563eb);
+      color: var(--primary, #2563eb);
+    }
+
+    .ui-pad-btn.stop-btn {
+      border-color: var(--destructive, #ef4444);
+      color: var(--destructive, #dc2626);
+    }
+
+    .ui-map-wrap {
+      background: var(--card, #ffffff);
+      border: 1px solid var(--border, #cbd5e1);
+      border-radius: 6px;
+      padding: 8px;
+    }
+
+    .ui-map-svg {
+      width: 100%;
+      height: 210px;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .ui-pose-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border, #e2e8f0);
+      font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+      font-size: 10px;
+      color: var(--muted-foreground, #64748b);
+    }
+
+    @media (max-width: 640px) {
+      .arch-grid,
+      .mapping-steps {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .sim-layout,
+      .hw-grid,
+      .rooms-grid,
+      .stack-row,
+      .ui-body {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="root">
+
+    <!-- 1. Hybrid System Architecture Pipeline -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">System Architecture: Slamtec RPLIDAR + AI Vision</h2>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="badge existing">Existing Pi / Arduino</span>
+          <span class="badge lidar">Slamtec RPLIDAR</span>
+          <span class="badge planned">AI + ESP32 Layer</span>
+        </div>
+      </div>
+
+      <div class="arch-grid">
+        <div class="arch-node is-lidar" id="node-sense">
+          <div class="arch-step"><span>01 · Sense</span><span>Pi + LIDAR</span></div>
+          <div class="arch-name">RPLIDAR + Pi Camera</div>
+          <div class="arch-desc">360° 2D laser scan measures walls &amp; obstacles; 640×480 camera captures visual landmarks.</div>
+          <div class="arch-meta">460800 baud + :8000 MJPEG</div>
+        </div>
+
+        <div class="arch-node is-lidar" id="node-localize">
+          <div class="arch-step"><span>02 · Localize</span><span>SLAM + AI</span></div>
+          <div class="arch-name">Metric + Semantic Pose</div>
+          <div class="arch-desc">LIDAR scan matching / AMCL locks in exact (x, y, θ); AI confirms room identity via video.</div>
+          <div class="arch-meta">2D Map + Room Descriptions</div>
+        </div>
+
+        <div class="arch-node is-planned" id="node-plan">
+          <div class="arch-step"><span>03 · Plan</span><span>AI + Nav</span></div>
+          <div class="arch-name">Goal &amp; Obstacle Planner</div>
+          <div class="arch-desc">AI parses prompt ("go to kitchen") → target room; local planner routes safely around obstacles.</div>
+          <div class="arch-meta">Prompt → Safe Trajectory</div>
+        </div>
+
+        <div class="arch-node" id="node-act">
+          <div class="arch-step"><span>04 · Act</span><span>Arduino / ESP32</span></div>
+          <div class="arch-name">Motor &amp; Safety Bridge</div>
+          <div class="arch-desc">Drives motors via serial/UDP with TTL watchdog; ESP32 can offload PWM, bumpers &amp; Wi-Fi.</div>
+          <div class="arch-meta">TTL Watchdog → Motors</div>
+        </div>
+      </div>
+
+      <div class="loop-bar">
+        <span>LIDAR handles fast geometry, odometry &amp; collision avoidance; AI handles natural-language goals &amp; visual semantics.</span>
+        <span>Commands: <code>f</code> <code>b</code> <code>l</code> <code>r</code> <code>s</code></span>
+      </div>
+    </section>
+
+    <!-- 2. Interactive Navigation Simulator with Live 360° LIDAR -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Interactive Navigation &amp; 360° RPLIDAR Preview</h2>
+        <span class="badge active" id="status-badge">Ready · In Living Room</span>
+      </div>
+
+      <div class="controls-row">
+        <div class="prompt-group" role="group" aria-label="Target room prompts">
+          <span class="prompt-label">Prompt:</span>
+          <button class="btn selected" data-target="kitchen">"go to kitchen"</button>
+          <button class="btn" data-target="office">"go to office"</button>
+          <button class="btn" data-target="bedroom">"go to bedroom"</button>
+          <button class="btn" data-target="entryway">"go to entryway"</button>
+        </div>
+
+        <div class="prompt-group">
+          <button class="btn lidar-on" id="btn-lidar">LIDAR: ON</button>
+          <button class="btn primary-action" id="btn-play">▶ Run Loop</button>
+          <button class="btn" id="btn-step">Step</button>
+          <button class="btn" id="btn-reset">Reset</button>
+        </div>
+      </div>
+
+      <div class="sim-layout">
+        <!-- House Plan SVG -->
+        <div class="map-box">
+          <svg class="map-svg" viewBox="0 0 420 260" role="img" aria-label="Interactive house floor plan with live 360 degree RPLIDAR scan rays, obstacles, and planned route">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--chart-3, #a855f7)" />
+              </marker>
+            </defs>
+
+            <!-- Rooms -->
+            <g id="rooms-layer">
+              <rect id="room-living" class="room-rect is-current" x="14" y="14" width="150" height="120" rx="4" data-room="living" />
+              <text class="room-title" x="24" y="31">Living Room</text>
+              <text class="room-sub" x="24" y="43">Sofa · Coffee table · TV</text>
+
+              <rect id="room-entryway" class="room-rect" x="14" y="134" width="150" height="112" rx="4" data-room="entryway" />
+              <text class="room-title" x="24" y="151">Entryway</text>
+              <text class="room-sub" x="24" y="163">Front door · Coat rack</text>
+
+              <rect id="room-hallway" class="room-rect" x="164" y="14" width="84" height="232" rx="4" data-room="hallway" />
+              <text class="room-title" x="174" y="31">Hallway</text>
+              <text class="room-sub" x="174" y="43">Oak floor</text>
+
+              <rect id="room-kitchen" class="room-rect is-target" x="248" y="14" width="158" height="112" rx="4" data-room="kitchen" />
+              <text class="room-title" x="258" y="31">Kitchen</text>
+              <text class="room-sub" x="258" y="43">White tile · Fridge · Island</text>
+
+              <rect id="room-office" class="room-rect" x="248" y="126" width="158" height="60" rx="4" data-room="office" />
+              <text class="room-title" x="258" y="143">Office</text>
+              <text class="room-sub" x="258" y="155">Desk · Monitors</text>
+
+              <rect id="room-bedroom" class="room-rect" x="248" y="186" width="158" height="60" rx="4" data-room="bedroom" />
+              <text class="room-title" x="258" y="203">Bedroom</text>
+              <text class="room-sub" x="258" y="215">Bed · Warm lamp</text>
+            </g>
+
+            <!-- Physical Furniture / Obstacles detected by LIDAR -->
+            <g id="obstacles-layer">
+              <!-- Living room coffee table -->
+              <rect class="obstacle-rect" x="98" y="96" width="34" height="18" rx="2" />
+              <!-- Living room sofa -->
+              <rect class="obstacle-rect" x="24" y="54" width="22" height="58" rx="3" />
+              <!-- Hallway shoe box / obstacle -->
+              <rect class="obstacle-rect" x="174" y="116" width="16" height="16" rx="2" />
+              <!-- Kitchen island -->
+              <rect class="obstacle-rect" x="302" y="88" width="52" height="22" rx="3" />
+              <!-- Entryway bench -->
+              <rect class="obstacle-rect" x="26" y="180" width="22" height="44" rx="2" />
+            </g>
+
+            <!-- Doorways -->
+            <g aria-hidden="true">
+              <line class="doorway" x1="164" y1="64" x2="164" y2="96" />
+              <line class="doorway-gap" x1="164" y1="64" x2="164" y2="96" />
+              <line class="doorway" x1="164" y1="176" x2="164" y2="206" />
+              <line class="doorway-gap" x1="164" y1="176" x2="164" y2="206" />
+              <line class="doorway" x1="248" y1="54" x2="248" y2="86" />
+              <line class="doorway-gap" x1="248" y1="54" x2="248" y2="86" />
+              <line class="doorway" x1="248" y1="142" x2="248" y2="170" />
+              <line class="doorway-gap" x1="248" y1="142" x2="248" y2="170" />
+              <line class="doorway" x1="248" y1="202" x2="248" y2="230" />
+              <line class="doorway-gap" x1="248" y1="202" x2="248" y2="230" />
+            </g>
+
+            <!-- Dynamic 360° LIDAR rays & hit points -->
+            <g id="lidar-layer"></g>
+
+            <!-- Planned Route -->
+            <polyline id="route-line" fill="none" stroke="var(--chart-3, #a855f7)" stroke-width="2.5" stroke-dasharray="5 4" marker-end="url(#arrow)" points="" />
+
+            <!-- Target Beacon -->
+            <g id="target-marker">
+              <circle cx="330" cy="68" r="7" fill="color-mix(in srgb, var(--success, #10b981) 25%, transparent)" stroke="var(--success, #10b981)" stroke-width="1.5" />
+              <circle cx="330" cy="68" r="3" fill="var(--success, #10b981)" />
+            </g>
+
+            <!-- Robot + Pose Uncertainty Ring + Camera FOV -->
+            <g id="robot-group" transform="translate(80, 78) rotate(0)">
+              <!-- Uncertainty circle (tight with LIDAR, wide with camera-only) -->
+              <circle id="pose-ring" cx="0" cy="0" r="12" fill="color-mix(in srgb, var(--success, #10b981) 14%, transparent)" stroke="var(--success, #10b981)" stroke-width="1.2" stroke-dasharray="3 2" />
+              <!-- Camera FOV cone -->
+              <path d="M 6 0 L 42 -17 A 46 46 0 0 1 42 17 Z" fill="color-mix(in srgb, var(--info, #3b82f6) 20%, transparent)" />
+              <!-- Robot chassis -->
+              <rect x="-9" y="-7" width="18" height="14" rx="3" fill="var(--primary, #2563eb)" stroke="var(--card, #ffffff)" stroke-width="1.5" />
+              <!-- RPLIDAR turret -->
+              <circle id="lidar-turret" cx="-1" cy="0" r="3.5" fill="var(--success, #10b981)" stroke="var(--card, #ffffff)" stroke-width="1" />
+              <!-- Camera lens -->
+              <circle cx="7.5" cy="0" r="2" fill="var(--warning, #f59e0b)" />
+            </g>
+          </svg>
+
+          <div class="map-legend">
+            <span class="legend-item"><span class="dot" style="background:var(--success, #10b981);"></span>360° RPLIDAR Scan</span>
+            <span class="legend-item"><span class="dot" style="background:var(--info, #3b82f6);"></span>Camera FOV</span>
+            <span class="legend-item"><span class="dot" style="background:var(--warning, #f59e0b);"></span>Obstacles</span>
+            <span class="legend-item"><span class="dot" style="background:var(--chart-3, #a855f7);"></span>Planned Path</span>
+          </div>
+        </div>
+
+        <!-- Telemetry & AI Decision Column -->
+        <div class="telemetry-col">
+          <div class="subcard">
+            <div class="subcard-label">
+              <span>Sensor Fusion → Localization</span>
+              <span id="confidence-pill" style="color:var(--success, #10b981); font-family:var(--font-mono, monospace); white-space:nowrap;">±4 cm · LIDAR</span>
+            </div>
+            <div class="cam-frame">
+              <div class="cam-row">
+                <span class="cam-tag">EST. POSE</span>
+                <span id="est-room">Living Room (exact)</span>
+              </div>
+              <div class="cam-row">
+                <span class="cam-tag lidar-tag">RPLIDAR</span>
+                <span id="lidar-readout" class="cam-sight">Nearest obstacle: 0.42 m</span>
+              </div>
+              <div class="cam-row">
+                <span class="cam-tag">CAMERA</span>
+                <span id="cam-seen" class="cam-sight">Sofa, coffee table, doorway ahead</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-label">
+              <span>AI + Local Planner Decision</span>
+              <span id="step-counter" style="font-family:var(--font-mono, monospace);">Step 0 / 4</span>
+            </div>
+            <p class="reasoning-text" id="ai-reasoning"></p>
+          </div>
+
+          <div class="subcard">
+            <div class="subcard-label">
+              <span>Motor Command (Arduino / ESP32)</span>
+              <span id="cmd-label" style="font-family:var(--font-mono, monospace); color:var(--primary, #2563eb);">FORWARD (f)</span>
+            </div>
+            <div class="motor-grid">
+              <div class="motor-key" data-cmd="f">f<span>Fwd</span></div>
+              <div class="motor-key" data-cmd="b">b<span>Back</span></div>
+              <div class="motor-key" data-cmd="l">l<span>Left</span></div>
+              <div class="motor-key" data-cmd="r">r<span>Right</span></div>
+              <div class="motor-key active" data-cmd="s">s<span>Stop</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. How Slamtec RPLIDAR, AI Camera & ESP32 Work Together -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Hardware Roles: How RPLIDAR &amp; ESP32 Strengthen the Design</h2>
+        <span class="badge">Toggle LIDAR above to see precision difference</span>
+      </div>
+
+      <div class="hw-grid">
+        <div class="hw-card">
+          <div class="hw-card-head">
+            <span class="hw-card-title">Slamtec RPLIDAR</span>
+            <span class="badge lidar">Geometry</span>
+          </div>
+          <ul class="hw-list">
+            <li>Builds a 2D metric map of walls, doorways &amp; furniture (SLAM).</li>
+            <li>Locks in centimeter-level position &amp; heading (AMCL) without relying on camera guesswork.</li>
+            <li>Provides 360° obstacle clearance &amp; scan-matching odometry even without wheel encoders.</li>
+          </ul>
+        </div>
+
+        <div class="hw-card">
+          <div class="hw-card-head">
+            <span class="hw-card-title">Pi Camera + AI Model</span>
+            <span class="badge planned">Semantics</span>
+          </div>
+          <ul class="hw-list">
+            <li>Parses natural-language prompts (<code>"go to kitchen"</code>) into map destinations.</li>
+            <li>Matches room descriptions to live frames to verify room identity &amp; landmarks.</li>
+            <li>Stays out of low-level motor steering so latency never causes collisions.</li>
+          </ul>
+        </div>
+
+        <div class="hw-card">
+          <div class="hw-card-head">
+            <span class="hw-card-title">ESP32 (Optional Upgrade)</span>
+            <span class="badge existing">Real-Time</span>
+          </div>
+          <ul class="hw-list">
+            <li>Runs a strict hardware TTL watchdog: auto-stops motors if Pi/Wi-Fi stalls.</li>
+            <li>Cleaner hardware PWM + GPIO for future wheel encoders, IMU, or front bumper switches.</li>
+            <li>Built-in Wi-Fi / ESP-NOW enables low-latency wireless telemetry or remote E-stop.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Proposed Room Mapping Process (Encoder-less RPLIDAR) -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Proposed Room Mapping Process (No Wheel Encoders Needed)</h2>
+        <span class="badge lidar">10 Hz Scan Matching + SLAM</span>
+      </div>
+
+      <div class="mapping-steps">
+        <div class="map-step">
+          <div class="map-step-num">Step 01 · Teleop</div>
+          <div class="map-step-title">Slow Manual Drive</div>
+          <div class="map-step-desc">Drive slowly (<code>0.05–0.10 m/s</code>, gentle turns) around the floor once. At 10 Hz, each scan shifts only 5–10 mm.</div>
+        </div>
+
+        <div class="map-step">
+          <div class="map-step-num">Step 02 · Odometry</div>
+          <div class="map-step-title">Scan Matching</div>
+          <div class="map-step-desc">Laser odometry aligns consecutive scans using walls &amp; corners as a ruler to estimate <code>(Δx, Δy, Δθ)</code> without wheel encoders.</div>
+        </div>
+
+        <div class="map-step">
+          <div class="map-step-num">Step 03 · Map</div>
+          <div class="map-step-title">SLAM &amp; Loop Closure</div>
+          <div class="map-step-desc">2D SLAM merges scans into an occupancy grid, snaps drift back on loop closure, and saves <code>floor.pgm</code> + <code>floor.yaml</code>.</div>
+        </div>
+
+        <div class="map-step">
+          <div class="map-step-num">Step 04 · Context</div>
+          <div class="map-step-title">Tag Rooms &amp; Publish</div>
+          <div class="map-step-desc">Mark room polygons &amp; descriptions on the saved map so the AI planner and Operator UI share the exact same coordinate frame.</div>
+        </div>
+      </div>
+
+      <div class="stack-row">
+        <div class="stack-box">
+          <strong>Recommended Software Stack:</strong> ROS 2 mapping pipeline plugs directly into Nav2 for navigation; BreezySLAM is great for a 15-min Pi bench test.
+          <div class="stack-pills">
+            <span class="pill-code">sllidar_ros2</span>
+            <span class="pill-code">rf2o_laser_odometry</span>
+            <span class="pill-code">slam_toolbox</span>
+            <span class="pill-code">Nav2 + AMCL</span>
+            <span class="pill-code">BreezySLAM (bench)</span>
+          </div>
+        </div>
+        <div class="stack-box">
+          <strong>Encoder-less Guardrails:</strong> Avoid fast turns (prevents scan warp) and watch long featureless corridors. Adding a cheap <strong>IMU</strong> (~$5–$10 on ESP32/Pi) is the easiest next upgrade.
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Proposed Operator Web UI (Map + Approximate Robot Position) -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Proposed Operator UI: Live Map + Approximate Robot Position</h2>
+        <span class="badge existing">Extends axum_server/index.html</span>
+      </div>
+
+      <div class="ui-mockup">
+        <div class="ui-topbar">
+          <span>http://scoutbot.local · Axum Web UI</span>
+          <span id="ui-conn-badge" style="color:var(--success, #10b981);">● WS /ws/pose connected</span>
+        </div>
+
+        <div class="ui-body">
+          <!-- Left: Existing Camera + Controls -->
+          <div>
+            <div class="ui-cam-box">
+              <div class="ui-cam-meta">
+                <span>stream.mjpg (640×480)</span>
+                <span id="ui-room-pill" style="color:var(--info, #3b82f6);">Living Room</span>
+              </div>
+              <div class="ui-cam-view">
+                <strong>Live Pi Camera Feed</strong>
+                <span>Visual confirmation + manual teleop</span>
+              </div>
+            </div>
+
+            <div class="ui-dpad" aria-label="Interactive teleop pad updating map position">
+              <button class="ui-pad-btn" data-nudge="yawL">↺ Yaw L</button>
+              <button class="ui-pad-btn" data-nudge="fwd">↑ Fwd</button>
+              <button class="ui-pad-btn" data-nudge="yawR">↻ Yaw R</button>
+              <button class="ui-pad-btn" data-nudge="left">← Left</button>
+              <button class="ui-pad-btn stop-btn" data-nudge="stop">■ Stop</button>
+              <button class="ui-pad-btn" data-nudge="right">→ Right</button>
+              <span></span>
+              <button class="ui-pad-btn" data-nudge="bwd">↓ Bwd</button>
+              <span></span>
+            </div>
+          </div>
+
+          <!-- Right: Saved Floor Map + Approximate Robot Position -->
+          <div class="ui-map-wrap">
+            <svg id="ui-map-svg" class="ui-map-svg" viewBox="0 0 420 260" role="img" aria-label="Interactive operator UI map showing saved occupancy grid and approximate robot position">
+              <!-- Occupancy-grid style background -->
+              <rect x="0" y="0" width="420" height="260" fill="color-mix(in srgb, var(--muted, #1e293b) 55%, var(--card, #ffffff))" rx="4" />
+              <!-- Explored free floor area -->
+              <rect x="14" y="14" width="392" height="232" fill="var(--card, #ffffff)" stroke="var(--foreground, #0f172a)" stroke-width="2.5" rx="2" />
+              <!-- Interior walls -->
+              <line x1="14" y1="134" x2="164" y2="134" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="164" y1="14" x2="164" y2="64" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="164" y1="96" x2="164" y2="176" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="164" y1="206" x2="164" y2="246" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="14" x2="248" y2="54" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="86" x2="248" y2="142" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="170" x2="248" y2="202" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="230" x2="248" y2="246" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="126" x2="406" y2="126" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+              <line x1="248" y1="186" x2="406" y2="186" stroke="var(--foreground, #0f172a)" stroke-width="2" />
+
+              <!-- Mapped furniture obstacles -->
+              <rect x="98" y="96" width="34" height="18" fill="var(--muted-foreground, #64748b)" opacity="0.45" />
+              <rect x="24" y="54" width="22" height="58" fill="var(--muted-foreground, #64748b)" opacity="0.45" />
+              <rect x="174" y="116" width="16" height="16" fill="var(--muted-foreground, #64748b)" opacity="0.45" />
+              <rect x="302" y="88" width="52" height="22" fill="var(--muted-foreground, #64748b)" opacity="0.45" />
+              <rect x="26" y="180" width="22" height="44" fill="var(--muted-foreground, #64748b)" opacity="0.45" />
+
+              <!-- Room labels -->
+              <text class="room-sub" x="24" y="30">LIVING ROOM</text>
+              <text class="room-sub" x="24" y="150">ENTRYWAY</text>
+              <text class="room-sub" x="174" y="30">HALLWAY</text>
+              <text class="room-sub" x="258" y="30">KITCHEN</text>
+              <text class="room-sub" x="258" y="142">OFFICE</text>
+              <text class="room-sub" x="258" y="202">BEDROOM</text>
+
+              <!-- Approximate Robot Position Halo + Pose Arrow -->
+              <g id="ui-robot-marker" transform="translate(80, 78) rotate(0)">
+                <circle cx="0" cy="0" r="22" fill="color-mix(in srgb, var(--info, #3b82f6) 18%, transparent)" stroke="var(--info, #3b82f6)" stroke-width="1.3" stroke-dasharray="4 3" />
+                <circle cx="0" cy="0" r="6.5" fill="var(--primary, #2563eb)" stroke="var(--card, #ffffff)" stroke-width="1.5" />
+                <path d="M 6 -4 L 15 0 L 6 4 Z" fill="var(--primary, #2563eb)" />
+              </g>
+            </svg>
+
+            <div class="ui-pose-bar">
+              <span id="ui-pose-text">Approx pose: x=1.60m, y=1.56m, θ=0° (±0.15m)</span>
+              <span>Click map or tap D-pad to test</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="loop-bar">
+        <span>Data flow to UI: <code>floor.pgm + floor.yaml</code> served by Axum + live <code>AMCL /odom</code> streamed over WebSocket/SSE to draw the approximate robot position.</span>
+      </div>
+    </section>
+
+    <!-- 6. Semantic House Plan Context -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">House Plan Context Provided to AI Model</h2>
+        <span class="badge">Click a room on the map or below to inspect</span>
+      </div>
+
+      <div class="rooms-grid" id="rooms-cards"></div>
+    </section>
+
+  </div>
+
+  <script>
+    const ROOMS = {
+      living: {
+        name: "Living Room",
+        desc: "Gray sofa on west wall, coffee table in south-center, TV stand, and open doorway east to Hallway.",
+        links: "Connects → Hallway",
+        center: [80, 78]
+      },
+      entryway: {
+        name: "Entryway",
+        desc: "Front door with mat, coat rack & bench along west wall, doorway east to south Hallway.",
+        links: "Connects → Hallway",
+        center: [92, 192]
+      },
+      hallway: {
+        name: "Hallway",
+        desc: "Narrow oak-floor corridor with a small box near the west wall; connects all rooms.",
+        links: "Connects → All rooms",
+        center: [212, 130]
+      },
+      kitchen: {
+        name: "Kitchen",
+        desc: "White tile floor, stainless fridge, and central island off north-east Hallway.",
+        links: "Connects → Hallway",
+        center: [330, 68]
+      },
+      office: {
+        name: "Office",
+        desc: "Standing desk with dual monitors and swivel chair off mid-east Hallway.",
+        links: "Connects → Hallway",
+        center: [330, 156]
+      },
+      bedroom: {
+        name: "Bedroom",
+        desc: "Bed with blue duvet, curtains, and warm bedside lamp off south-east Hallway.",
+        links: "Connects → Hallway",
+        center: [330, 216]
+      }
+    };
+
+    // Wall segments & obstacle edges for live 2D LIDAR raycasting
+    const SEGMENTS = [
+      // Outer boundary
+      [14, 14, 406, 14], [406, 14, 406, 246], [406, 246, 14, 246], [14, 246, 14, 14],
+      // Living / Entryway divider
+      [14, 134, 164, 134],
+      // West hallway wall (with doorways y=64..96 and y=176..206)
+      [164, 14, 164, 64], [164, 96, 164, 176], [164, 206, 164, 246],
+      // East hallway wall (with doorways y=54..86, y=142..170, y=202..230)
+      [248, 14, 248, 54], [248, 86, 248, 142], [248, 170, 248, 202], [248, 230, 248, 246],
+      // Kitchen / Office & Office / Bedroom dividers
+      [248, 126, 406, 126], [248, 186, 406, 186]
+    ];
+
+    const OBSTACLES = [
+      { x: 98, y: 96, w: 34, h: 18 },   // Coffee table
+      { x: 24, y: 54, w: 22, h: 58 },   // Sofa
+      { x: 174, y: 116, w: 16, h: 16 }, // Hallway box
+      { x: 302, y: 88, w: 52, h: 22 },  // Kitchen island
+      { x: 26, y: 180, w: 22, h: 44 }   // Entryway bench
+    ];
+
+    OBSTACLES.forEach(o => {
+      SEGMENTS.push(
+        [o.x, o.y, o.x + o.w, o.y],
+        [o.x + o.w, o.y, o.x + o.w, o.y + o.h],
+        [o.x + o.w, o.y + o.h, o.x, o.y + o.h],
+        [o.x, o.y + o.h, o.x, o.y]
+      );
+    });
+
+    const ROUTES = {
+      kitchen: [
+        {
+          x: 80, y: 78, angle: 0, room: "living",
+          estLidar: "Living Room (x:1.6m, y:1.5m)", estCam: "Living Room (~rough center)",
+          seen: "Sofa, coffee table edge, doorway to Hallway",
+          reasonLidar: "AI parsed goal → Kitchen. LIDAR locks exact pose & clears coffee table to the right; driving straight through east doorway.",
+          reasonCam: "AI parsed goal → Kitchen. Camera estimates Living Room facing east doorway; proceeding cautiously without metric clearance.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 164, y: 78, angle: 0, room: "living",
+          estLidar: "Living/Hallway doorway (exact)", estCam: "Doorway threshold (~rough)",
+          seen: "Doorframe transition from rug to oak floor",
+          reasonLidar: "LIDAR centers robot cleanly between doorway jambs (38 cm clearance each side). Kitchen doorway detected ahead.",
+          reasonCam: "Crossing into Hallway based on floor transition; continuing forward toward Kitchen entrance.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 214, y: 72, angle: -6, room: "hallway",
+          estLidar: "Hallway north (x:4.3m, y:1.4m)", estCam: "Hallway (~north area)",
+          seen: "White hallway walls, bright kitchen tile ahead",
+          reasonLidar: "LIDAR scan confirms clear corridor to Kitchen and detects hallway box far behind (south). Aligning left through doorway.",
+          reasonCam: "White tile visible ahead matches Kitchen description. Slight left turn toward entrance.",
+          cmd: "l", cmdText: "ALIGN LEFT (l)"
+        },
+        {
+          x: 274, y: 68, angle: 0, room: "kitchen",
+          estLidar: "Kitchen entrance (x:5.5m, y:1.3m)", estCam: "Kitchen (~entrance)",
+          seen: "White tile, fridge on left, island ahead-right",
+          reasonLidar: "Entered Kitchen. LIDAR maps island boundary on the right and guides robot into open floor north of the island.",
+          reasonCam: "Visual landmarks confirm Kitchen. Driving forward slowly toward open floor.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 330, y: 68, angle: 0, room: "kitchen",
+          estLidar: "Kitchen target (x:6.6m, y:1.3m)", estCam: "Kitchen (confirmed)",
+          seen: "Kitchen island, fridge, bright overhead lights",
+          reasonLidar: "Target pose reached within ±4 cm! Camera confirms Kitchen semantics. Sending stop (s) to motor controller.",
+          reasonCam: "Destination reached! Visual feed matches Kitchen description. Sending stop (s).",
+          cmd: "s", cmdText: "STOP (s)"
+        }
+      ],
+      office: [
+        {
+          x: 80, y: 78, angle: 0, room: "living",
+          estLidar: "Living Room (x:1.6m, y:1.5m)", estCam: "Living Room (~rough center)",
+          seen: "Sofa, coffee table edge, hallway doorway",
+          reasonLidar: "AI parsed goal → Office. LIDAR clears coffee table and aligns with east doorway into Hallway.",
+          reasonCam: "AI parsed goal → Office. Exiting Living Room east into Hallway.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 216, y: 80, angle: 90, room: "hallway",
+          estLidar: "Hallway north (x:4.3m, y:1.6m)", estCam: "Hallway (~north)",
+          seen: "Oak hallway extending south",
+          reasonLidar: "LIDAR spots obstacle box against west hallway wall ahead; hugging east side of corridor while turning south.",
+          reasonCam: "In Hallway; turning right (south) to head toward Office.",
+          cmd: "r", cmdText: "TURN RIGHT (r)"
+        },
+        {
+          x: 218, y: 156, angle: 0, room: "hallway",
+          estLidar: "Hallway mid (x:4.4m, y:3.1m)", estCam: "Hallway (~mid)",
+          seen: "Open doorway on left with desk & monitor glow",
+          reasonLidar: "Passed hallway obstacle with 32 cm clearance. LIDAR aligns directly with Office doorway; turning left.",
+          reasonCam: "Monitor glow visible on left matches Office. Turning left into doorway.",
+          cmd: "l", cmdText: "TURN LEFT (l)"
+        },
+        {
+          x: 330, y: 156, angle: 0, room: "office",
+          estLidar: "Office target (x:6.6m, y:3.1m)", estCam: "Office (confirmed)",
+          seen: "Standing desk, dual monitors, swivel chair",
+          reasonLidar: "Target pose reached! Camera confirms Office landmarks. Stopping motors cleanly.",
+          reasonCam: "Destination reached! Confirmed Office via camera. Stopping motors.",
+          cmd: "s", cmdText: "STOP (s)"
+        }
+      ],
+      bedroom: [
+        {
+          x: 80, y: 78, angle: 0, room: "living",
+          estLidar: "Living Room (x:1.6m, y:1.5m)", estCam: "Living Room (~rough center)",
+          seen: "Sofa, coffee table edge, hallway doorway",
+          reasonLidar: "AI parsed goal → Bedroom. Exiting Living Room into Hallway with LIDAR doorway centering.",
+          reasonCam: "AI parsed goal → Bedroom. Heading east toward Hallway.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 216, y: 80, angle: 90, room: "hallway",
+          estLidar: "Hallway north (x:4.3m, y:1.6m)", estCam: "Hallway (~north)",
+          seen: "Long oak corridor extending south",
+          reasonLidar: "Turning south. LIDAR detects box on west hallway wall and plans offset path along east side.",
+          reasonCam: "Turning right down the Hallway toward Bedroom.",
+          cmd: "r", cmdText: "TURN RIGHT (r)"
+        },
+        {
+          x: 218, y: 148, angle: 90, room: "hallway",
+          estLidar: "Hallway mid (x:4.4m, y:3.0m)", estCam: "Hallway (~mid)",
+          seen: "Passing Office doorway; warm lamp glow south",
+          reasonLidar: "Cleared hallway obstacle cleanly via LIDAR local costmap. Continuing straight to south end.",
+          reasonCam: "Continuing south past Office toward warm lamp glow.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 216, y: 216, angle: 0, room: "hallway",
+          estLidar: "Hallway south (x:4.3m, y:4.3m)", estCam: "Hallway (~south end)",
+          seen: "Bedroom doorway on left, curtains & warm lamp",
+          reasonLidar: "LIDAR detects south end wall at 0.6 m and Bedroom doorway on east wall. Turning left into Bedroom.",
+          reasonCam: "Reached end of Hallway; turning left into Bedroom.",
+          cmd: "l", cmdText: "TURN LEFT (l)"
+        },
+        {
+          x: 330, y: 216, angle: 0, room: "bedroom",
+          estLidar: "Bedroom target (x:6.6m, y:4.3m)", estCam: "Bedroom (confirmed)",
+          seen: "Bed with blue duvet, curtains, warm lamp",
+          reasonLidar: "Arrived at Bedroom target pose! Camera confirms semantics. Sending stop (s).",
+          reasonCam: "Destination reached! Visual landmarks confirm Bedroom. Stopping.",
+          cmd: "s", cmdText: "STOP (s)"
+        }
+      ],
+      entryway: [
+        {
+          x: 80, y: 78, angle: 0, room: "living",
+          estLidar: "Living Room (x:1.6m, y:1.5m)", estCam: "Living Room (~rough center)",
+          seen: "Sofa, coffee table edge, hallway doorway",
+          reasonLidar: "AI parsed goal → Entryway. LIDAR confirms solid south wall; routing east into Hallway first.",
+          reasonCam: "AI parsed goal → Entryway. Wall separates rooms; exiting east to Hallway.",
+          cmd: "f", cmdText: "FORWARD (f)"
+        },
+        {
+          x: 216, y: 80, angle: 90, room: "hallway",
+          estLidar: "Hallway north (x:4.3m, y:1.6m)", estCam: "Hallway (~north)",
+          seen: "Oak corridor floor, turning south",
+          reasonLidar: "In Hallway. Turning south and staying east of the hallway box detected by LIDAR.",
+          reasonCam: "In Hallway. Turning right to travel south toward Entryway.",
+          cmd: "r", cmdText: "TURN RIGHT (r)"
+        },
+        {
+          x: 212, y: 192, angle: 180, room: "hallway",
+          estLidar: "Hallway south-west (x:4.2m, y:3.8m)", estCam: "Hallway (~south)",
+          seen: "Coat rack and front door mat through west doorway",
+          reasonLidar: "LIDAR detects west doorway opening into Entryway; rotating right to face west.",
+          reasonCam: "Coat rack visible on right; rotating right toward Entryway.",
+          cmd: "r", cmdText: "TURN RIGHT (r)"
+        },
+        {
+          x: 92, y: 192, angle: 180, room: "entryway",
+          estLidar: "Entryway target (x:1.8m, y:3.8m)", estCam: "Entryway (confirmed)",
+          seen: "Front door, coat rack, shoe bench ahead",
+          reasonLidar: "Entered Entryway and stopped 0.85 m before shoe bench via LIDAR. Goal complete!",
+          reasonCam: "Destination reached! Confirmed Entryway landmarks. Stopping motors.",
+          cmd: "s", cmdText: "STOP (s)"
+        }
+      ]
+    };
+
+    let targetRoom = "kitchen";
+    let stepIndex = 0;
+    let timer = null;
+    let inspectedRoom = "kitchen";
+    let lidarEnabled = true;
+
+    const robotGroup = document.getElementById("robot-group");
+    const poseRing = document.getElementById("pose-ring");
+    const lidarTurret = document.getElementById("lidar-turret");
+    const lidarLayer = document.getElementById("lidar-layer");
+    const routeLine = document.getElementById("route-line");
+    const targetMarker = document.getElementById("target-marker");
+    const statusBadge = document.getElementById("status-badge");
+    const estRoom = document.getElementById("est-room");
+    const lidarReadout = document.getElementById("lidar-readout");
+    const camSeen = document.getElementById("cam-seen");
+    const confPill = document.getElementById("confidence-pill");
+    const stepCounter = document.getElementById("step-counter");
+    const aiReasoning = document.getElementById("ai-reasoning");
+    const cmdLabel = document.getElementById("cmd-label");
+    const btnLidar = document.getElementById("btn-lidar");
+    const btnPlay = document.getElementById("btn-play");
+    const btnStep = document.getElementById("btn-step");
+    const btnReset = document.getElementById("btn-reset");
+    const roomsCardsEl = document.getElementById("rooms-cards");
+
+    function raySegmentHit(ox, oy, dx, dy, x1, y1, x2, y2) {
+      const sx = x2 - x1;
+      const sy = y2 - y1;
+      const denom = dx * sy - dy * sx;
+      if (Math.abs(denom) < 1e-6) return null;
+      const qpx = x1 - ox;
+      const qpy = y1 - oy;
+      const t = (qpx * sy - qpy * sx) / denom;
+      const u = (qpx * dy - qpy * dx) / denom;
+      if (t >= 0 && u >= 0 && u <= 1) return t;
+      return null;
+    }
+
+    function renderLidarScan(ox, oy) {
+      lidarLayer.innerHTML = "";
+      if (!lidarEnabled) return null;
+
+      const rays = 48;
+      const maxRange = 165;
+      let minDist = Infinity;
+      const frag = document.createDocumentFragment();
+
+      for (let i = 0; i < rays; i++) {
+        const theta = (i / rays) * Math.PI * 2;
+        const dx = Math.cos(theta);
+        const dy = Math.sin(theta);
+        let best = maxRange;
+
+        for (let j = 0; j < SEGMENTS.length; j++) {
+          const [x1, y1, x2, y2] = SEGMENTS[j];
+          const hit = raySegmentHit(ox, oy, dx, dy, x1, y1, x2, y2);
+          if (hit !== null && hit < best) {
+            best = hit;
+          }
+        }
+
+        if (best < minDist) minDist = best;
+        const hx = ox + dx * best;
+        const hy = oy + dy * best;
+
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        line.setAttribute("x1", ox);
+        line.setAttribute("y1", oy);
+        line.setAttribute("x2", hx.toFixed(1));
+        line.setAttribute("y2", hy.toFixed(1));
+        line.setAttribute("stroke", "var(--success, #10b981)");
+        line.setAttribute("stroke-opacity", "0.22");
+        line.setAttribute("stroke-width", "1");
+        frag.appendChild(line);
+
+        if (best < maxRange - 0.5) {
+          const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          dot.setAttribute("cx", hx.toFixed(1));
+          dot.setAttribute("cy", hy.toFixed(1));
+          dot.setAttribute("r", "1.7");
+          dot.setAttribute("fill", best < 26 ? "var(--warning, #f59e0b)" : "var(--success, #10b981)");
+          frag.appendChild(dot);
+        }
+      }
+
+      lidarLayer.appendChild(frag);
+      // Scale SVG units to approximate meters (1 px ≈ 0.02 m)
+      return (minDist * 0.02).toFixed(2);
+    }
+
+    function renderRoomCards() {
+      roomsCardsEl.innerHTML = "";
+      Object.entries(ROOMS).forEach(([key, r]) => {
+        const card = document.createElement("div");
+        card.className = "room-card" + (inspectedRoom === key ? " highlighted" : "");
+        card.dataset.room = key;
+        card.innerHTML = `
+          <div class="room-card-head">
+            <span class="room-card-name">${r.name}</span>
+            ${key === targetRoom ? '<span class="badge active">Target</span>' : ''}
+          </div>
+          <p class="room-card-desc">${r.desc}</p>
+          <div class="room-card-links">${r.links}</div>
+        `;
+        card.addEventListener("click", () => {
+          inspectedRoom = key;
+          updateUI();
+        });
+        roomsCardsEl.appendChild(card);
+      });
+    }
+
+    function pulseNodes(activeIds) {
+      ["node-sense", "node-localize", "node-plan", "node-act"].forEach(id => {
+        document.getElementById(id).classList.toggle("is-pulsing", activeIds.includes(id));
+      });
+    }
+
+    function updateUI() {
+      const route = ROUTES[targetRoom];
+      const step = route[stepIndex];
+      const isDone = stepIndex === route.length - 1;
+
+      robotGroup.setAttribute("transform", `translate(${step.x}, ${step.y}) rotate(${step.angle})`);
+
+      // Update pose uncertainty ring based on LIDAR toggle
+      if (lidarEnabled) {
+        poseRing.setAttribute("r", "12");
+        poseRing.setAttribute("stroke", "var(--success, #10b981)");
+        poseRing.setAttribute("fill", "color-mix(in srgb, var(--success, #10b981) 14%, transparent)");
+        lidarTurret.setAttribute("fill", "var(--success, #10b981)");
+      } else {
+        poseRing.setAttribute("r", "26");
+        poseRing.setAttribute("stroke", "var(--info, #3b82f6)");
+        poseRing.setAttribute("fill", "color-mix(in srgb, var(--info, #3b82f6) 14%, transparent)");
+        lidarTurret.setAttribute("fill", "var(--muted-foreground, #64748b)");
+      }
+
+      const nearestM = renderLidarScan(step.x, step.y);
+
+      const pts = route.map(p => `${p.x},${p.y}`).join(" ");
+      routeLine.setAttribute("points", pts);
+
+      const [tx, ty] = ROOMS[targetRoom].center;
+      targetMarker.querySelectorAll("circle").forEach(c => {
+        c.setAttribute("cx", tx);
+        c.setAttribute("cy", ty);
+      });
+
+      document.querySelectorAll(".room-rect").forEach(rect => {
+        const rKey = rect.dataset.room;
+        rect.classList.toggle("is-current", rKey === step.room);
+        rect.classList.toggle("is-target", rKey === targetRoom);
+        rect.classList.toggle("is-inspected", rKey === inspectedRoom && rKey !== targetRoom && rKey !== step.room);
+      });
+
+      estRoom.textContent = lidarEnabled ? step.estLidar : step.estCam;
+      lidarReadout.textContent = lidarEnabled
+        ? `360° active · Nearest wall/obj: ${nearestM} m`
+        : "Disabled (camera-only rough pose)";
+      camSeen.textContent = step.seen;
+      confPill.textContent = lidarEnabled ? "±4 cm · LIDAR" : "±0.8 m · Cam only";
+      confPill.style.color = lidarEnabled ? "var(--success, #10b981)" : "var(--info, #3b82f6)";
+      stepCounter.textContent = `Step ${stepIndex} / ${route.length - 1}`;
+      aiReasoning.textContent = lidarEnabled ? step.reasonLidar : step.reasonCam;
+      cmdLabel.textContent = step.cmdText;
+
+      statusBadge.textContent = isDone
+        ? `Arrived · ${ROOMS[targetRoom].name}`
+        : `Navigating → ${ROOMS[targetRoom].name}`;
+
+      document.querySelectorAll(".motor-key").forEach(k => {
+        k.classList.toggle("active", k.dataset.cmd === step.cmd);
+      });
+
+      if (stepIndex === 0) {
+        pulseNodes(["node-sense", "node-localize"]);
+      } else if (isDone) {
+        pulseNodes(["node-localize", "node-act"]);
+      } else {
+        pulseNodes(["node-sense", "node-localize", "node-plan", "node-act"]);
+      }
+
+      btnLidar.textContent = lidarEnabled ? "LIDAR: ON" : "LIDAR: OFF";
+      btnLidar.classList.toggle("lidar-on", lidarEnabled);
+      btnStep.disabled = isDone;
+      btnPlay.textContent = timer ? "❚❚ Pause" : (isDone ? "↻ Replay" : "▶ Run Loop");
+
+      renderRoomCards();
+    }
+
+    function stopTimer() {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    btnLidar.addEventListener("click", () => {
+      lidarEnabled = !lidarEnabled;
+      updateUI();
+    });
+
+    btnPlay.addEventListener("click", () => {
+      if (timer) {
+        stopTimer();
+        updateUI();
+        return;
+      }
+      if (stepIndex >= ROUTES[targetRoom].length - 1) {
+        stepIndex = 0;
+        updateUI();
+      }
+      timer = setInterval(() => {
+        if (stepIndex < ROUTES[targetRoom].length - 1) {
+          stepIndex += 1;
+          updateUI();
+        } else {
+          stopTimer();
+          updateUI();
+        }
+      }, 1300);
+      updateUI();
+    });
+
+    btnStep.addEventListener("click", () => {
+      stopTimer();
+      if (stepIndex < ROUTES[targetRoom].length - 1) {
+        stepIndex += 1;
+        updateUI();
+      }
+    });
+
+    btnReset.addEventListener("click", () => {
+      stopTimer();
+      stepIndex = 0;
+      updateUI();
+    });
+
+    document.querySelectorAll("[data-target]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        stopTimer();
+        targetRoom = btn.dataset.target;
+        inspectedRoom = targetRoom;
+        stepIndex = 0;
+        document.querySelectorAll("[data-target]").forEach(b => b.classList.toggle("selected", b === btn));
+        updateUI();
+      });
+    });
+
+    document.querySelectorAll(".room-rect").forEach(rect => {
+      rect.addEventListener("click", () => {
+        const key = rect.dataset.room;
+        inspectedRoom = key;
+        if (ROUTES[key]) {
+          stopTimer();
+          targetRoom = key;
+          stepIndex = 0;
+          document.querySelectorAll("[data-target]").forEach(b => b.classList.toggle("selected", b.dataset.target === key));
+        }
+        updateUI();
+      });
+    });
+
+    updateUI();
+
+    // Interactive Operator UI Map (approximate robot position demo)
+    const uiMapSvg = document.getElementById("ui-map-svg");
+    const uiRobotMarker = document.getElementById("ui-robot-marker");
+    const uiPoseText = document.getElementById("ui-pose-text");
+    const uiRoomPill = document.getElementById("ui-room-pill");
+    let uiPose = { x: 80, y: 78, angle: 0 };
+
+    function classifyRoom(x, y) {
+      if (x < 164) return y < 134 ? "Living Room" : "Entryway";
+      if (x < 248) return "Hallway";
+      if (y < 126) return "Kitchen";
+      if (y < 186) return "Office";
+      return "Bedroom";
+    }
+
+    function updateUiMap() {
+      uiPose.x = Math.max(24, Math.min(396, uiPose.x));
+      uiPose.y = Math.max(24, Math.min(236, uiPose.y));
+      uiRobotMarker.setAttribute("transform", `translate(${uiPose.x.toFixed(1)}, ${uiPose.y.toFixed(1)}) rotate(${uiPose.angle})`);
+      const xm = (uiPose.x * 0.02).toFixed(2);
+      const ym = (uiPose.y * 0.02).toFixed(2);
+      const normDeg = ((uiPose.angle % 360) + 360) % 360;
+      uiPoseText.textContent = `Approx pose: x=${xm}m, y=${ym}m, θ=${normDeg}° (±0.15m)`;
+      uiRoomPill.textContent = classifyRoom(uiPose.x, uiPose.y);
+    }
+
+    uiMapSvg.addEventListener("click", (e) => {
+      const rect = uiMapSvg.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * 420;
+      const y = ((e.clientY - rect.top) / rect.height) * 260;
+      uiPose.angle = Math.round(Math.atan2(y - uiPose.y, x - uiPose.x) * (180 / Math.PI));
+      uiPose.x = x;
+      uiPose.y = y;
+      updateUiMap();
+    });
+
+    document.querySelectorAll("[data-nudge]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const dir = btn.dataset.nudge;
+        const rad = (uiPose.angle * Math.PI) / 180;
+        if (dir === "fwd") { uiPose.x += Math.cos(rad) * 16; uiPose.y += Math.sin(rad) * 16; }
+        else if (dir === "bwd") { uiPose.x -= Math.cos(rad) * 16; uiPose.y -= Math.sin(rad) * 16; }
+        else if (dir === "left") { uiPose.x -= 16; uiPose.angle = 180; }
+        else if (dir === "right") { uiPose.x += 16; uiPose.angle = 0; }
+        else if (dir === "yawL") { uiPose.angle -= 30; }
+        else if (dir === "yawR") { uiPose.angle += 30; }
+        updateUiMap();
+      });
+    });
+
+    updateUiMap();
+  </script>
+</body>
+</html>

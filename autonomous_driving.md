@@ -1,3 +1,0 @@
-This repository contains some code to my driving robot. Robot has a camera attached wired to raspberry pi and arduino is used to controlling the motors. 
-I want to add some capability for autonomous driving that is powerd by AI model. 
-I would like to be able to provide model a house plan with descriptions of each room/space, robot should be able based on video feed to idenfiy rough position where it is in the room and given a prompt "go to kitchen" figure out how to get to the kitchen.

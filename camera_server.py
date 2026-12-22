@@ -146,8 +146,8 @@ def create_full_fov_video_config(camera, target_width=640, transform=None):
 
 logging.basicConfig(level=logging.INFO)
 
-# Set CAMERA_FLIP_180=1 if the camera is mounted upside down.
-flip_180 = os.environ.get("CAMERA_FLIP_180", "0").lower() in ("1", "true", "yes")
+# Mounted upside down by default; set CAMERA_FLIP_180=0 to disable 180° flip.
+flip_180 = os.environ.get("CAMERA_FLIP_180", "1").lower() in ("1", "true", "yes")
 camera_transform = Transform(hflip=1, vflip=1) if flip_180 else Transform()
 
 with picamera2.Picamera2() as camera:

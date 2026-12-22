@@ -11,12 +11,12 @@
             align-items: center;
             background-color: #f0f0f0;
             font-family: Arial, sans-serif;
-	    flex-direction: column;
-	    gap: 16px;
-	    margin: 0;
-	    padding: 12px;
-	    box-sizing: border-box;
-	    min-height: 100vh;
+            flex-direction: column;
+            gap: 16px;
+            margin: 0;
+            padding: 12px;
+            box-sizing: border-box;
+            min-height: 100vh;
         }
         .controller {
             display: grid;
@@ -32,49 +32,236 @@
             border-radius: 5px;
             background-color: #007BFF;
             color: white;
-            transition: background-color 0.3s;
+            transition: background-color 0.2s;
             touch-action: manipulation;
         }
         button:hover {
             background-color: #0056b3;
         }
         .noselect {
-            -webkit-touch-callout: none; /* iOS Safari */
-            -webkit-user-select: none; /* Safari */
-            -khtml-user-select: none; /* Konqueror HTML */
-            -moz-user-select: none; /* Old versions of Firefox */
-            -ms-user-select: none; /* Internet Explorer/Edge */
-            user-select: none; /* Non-prefixed version, currently
-                                        supported by Chrome, Edge, Opera and Firefox */
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            -khtml-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
         }
-	.video-feed img {
-		display: block;
-		max-width: 100%;
-		height: auto;
-	}
+        .video-feed {
+            position: relative;
+            width: 640px;
+            max-width: 100%;
+            aspect-ratio: 4 / 3;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            overflow: hidden;
+            background-color: #1a1a1a;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+        }
+        .video-feed::before {
+            content: "";
+            position: absolute;
+            inset: -30%;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.2' intercept='-0.6'/%3E%3CfeFuncG type='linear' slope='2.2' intercept='-0.6'/%3E%3CfeFuncB type='linear' slope='2.2' intercept='-0.6'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+            background-size: 160px 160px;
+            opacity: 0.9;
+            animation: tv-static 0.3s steps(6, end) infinite;
+            pointer-events: none;
+        }
+        @keyframes tv-static {
+            0%   { transform: translate(0, 0); }
+            17%  { transform: translate(-12%, 8%); }
+            33%  { transform: translate(10%, -14%); }
+            50%  { transform: translate(-8%, -10%); }
+            67%  { transform: translate(14%, 6%); }
+            83%  { transform: translate(-6%, 12%); }
+            100% { transform: translate(8%, -6%); }
+        }
+        .video-feed img {
+            position: relative;
+            z-index: 1;
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            opacity: 0;
+        }
+        .video-feed img.loaded {
+            opacity: 1;
+        }
+        .speed-control {
+            width: 320px;
+            max-width: 100%;
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 12px 16px;
+            box-sizing: border-box;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .speed-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 16px;
+            font-weight: bold;
+            color: #222;
+        }
+        .speed-control input[type="range"] {
+            width: 100%;
+            accent-color: #007BFF;
+        }
+        .speed-presets {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 6px;
+        }
+        .speed-preset {
+            font-size: 14px;
+            padding: 8px 4px;
+            background-color: #e2e8f0;
+            color: #1a202c;
+        }
+        .speed-preset:hover {
+            background-color: #cbd5e1;
+        }
+        .speed-preset.active {
+            background-color: #007BFF;
+            color: white;
+        }
+        .ramp-toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 6px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 15px;
+            color: #222;
+        }
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 46px;
+            height: 26px;
+        }
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .switch-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #cbd5e1;
+            transition: background-color 0.2s;
+            border-radius: 26px;
+        }
+        .switch-slider:before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: transform 0.2s;
+            border-radius: 50%;
+        }
+        .switch input:checked + .switch-slider {
+            background-color: #007BFF;
+        }
+        .switch input:checked + .switch-slider:before {
+            transform: translateX(20px);
+        }
     </style>
 </head>
 <body>
-<div class="video-feed">
-    <center><img src="http://raspberrypi.local:8000/stream.mjpg" width="640" width="480"></center>
+<div class="speed-control noselect">
+    <div class="speed-header">
+        <label for="speed-slider">Max Speed (PWM)</label>
+        <span id="speed-value">100%</span>
+    </div>
+    <input id="speed-slider" type="range" min="50" max="100" step="5" value="100" oninput="setSpeed(this.value)">
+    <div class="speed-presets">
+        <button type="button" class="speed-preset" data-speed="50" onclick="setSpeed(50)">50%</button>
+        <button type="button" class="speed-preset" data-speed="65" onclick="setSpeed(65)">65%</button>
+        <button type="button" class="speed-preset" data-speed="80" onclick="setSpeed(80)">80%</button>
+        <button type="button" class="speed-preset active" data-speed="100" onclick="setSpeed(100)">100%</button>
+    </div>
+    <div class="ramp-toggle-row">
+        <label for="ramp-toggle">Easy Start (Ramp-Up)</label>
+        <label class="switch">
+            <input id="ramp-toggle" type="checkbox" checked onchange="setRamp(this.checked)">
+            <span class="switch-slider"></span>
+        </label>
+    </div>
 </div>
+
+<div class="video-feed">
+    <img id="video-stream" src="http://raspberrypi.local:8000/stream.mjpg" alt="" onload="handleVideoLoad(this)" onerror="this.classList.remove('loaded')">
+</div>
+
 <div class="controller">
-    <button class="noselect" ontouchstart="sendCommand('f')" ontouchend="sendCommand('s')" style="grid-row: 1; grid-column: 2;">Fwd</button>
-    <button class="noselect" ontouchstart="sendCommand('l')" ontouchend="sendCommand('s')" style="grid-row: 2; grid-column: 1;">Left</button>
-    <button class="noselect" ontouchstart="sendCommand('x')" ontouchend="sendCommand('s')" style="grid-row: 1; grid-column: 1;">Yaw Left</button>
-    <button class="noselect" ontouchstart="sendCommand('s')" ontouchend="sendCommand('s')" style="grid-row: 3; grid-column: 2;">Stop</button>
-    <button class="noselect" ontouchstart="sendCommand('y')" ontouchend="sendCommand('s')" style="grid-row: 1; grid-column: 3;">Yaw Right</button>
-    <button class="noselect" ontouchstart="sendCommand('r')" ontouchend="sendCommand('s')" style="grid-row: 2; grid-column: 3;">Right</button>
-    <button class="noselect" ontouchstart="sendCommand('b')" ontouchend="sendCommand('s')" style="grid-row: 2; grid-column: 2;">Bwd</button>
+    <button class="noselect" onpointerdown="sendCommand('f')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 2;">Fwd</button>
+    <button class="noselect" onpointerdown="sendCommand('l')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 1;">Left</button>
+    <button class="noselect" onpointerdown="sendCommand('x')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 1;">Yaw Left</button>
+    <button class="noselect" onpointerdown="sendCommand('s')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 3; grid-column: 2;">Stop</button>
+    <button class="noselect" onpointerdown="sendCommand('y')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 3;">Yaw Right</button>
+    <button class="noselect" onpointerdown="sendCommand('r')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 3;">Right</button>
+    <button class="noselect" onpointerdown="sendCommand('b')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 2;">Bwd</button>
 </div>
 
 <script>
-    function sendCommand(command) {
-        if (command == 's') {
-            var url = `/stop`;
-        } else {
-            var url = `/move/${command}`;
+    function handleVideoLoad(img) {
+        img.classList.add('loaded');
+        if (img.naturalWidth && img.naturalHeight && img.parentElement) {
+            img.parentElement.style.aspectRatio = `${img.naturalWidth} / ${img.naturalHeight}`;
         }
+    }
+
+    function updateSpeedUI(pct) {
+        const clamped = Math.max(50, Math.min(100, Number(pct)));
+        document.getElementById('speed-slider').value = clamped;
+        document.getElementById('speed-value').textContent = `${clamped}%`;
+        document.querySelectorAll('.speed-preset').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.dataset.speed) === clamped);
+        });
+    }
+
+    function setSpeed(pct) {
+        const clamped = Math.max(50, Math.min(100, Number(pct)));
+        updateSpeedUI(clamped);
+
+        fetch(`/speed/${clamped}`, { method: 'POST' })
+            .then(response => {
+                if (!response.ok) {
+                    console.error('Error setting speed:', response.statusText);
+                }
+            })
+            .catch(error => {
+                console.error('Speed fetch error:', error);
+            });
+    }
+
+    function setRamp(enabled) {
+        const flag = Boolean(enabled);
+        document.getElementById('ramp-toggle').checked = flag;
+
+        fetch(`/ramp/${flag}`, { method: 'POST' })
+            .then(response => {
+                if (!response.ok) {
+                    console.error('Error setting ramp-up:', response.statusText);
+                }
+            })
+            .catch(error => {
+                console.error('Ramp fetch error:', error);
+            });
+    }
+
+    function sendCommand(command) {
+        const url = command === 's' ? `/stop` : `/move/${command}`;
 
         fetch(url, {
             method: 'POST',
@@ -94,6 +281,25 @@
             console.error('Fetch error:', error);
         });
     }
+
+    // Sync initial speed slider and ramp toggle with server state
+    fetch('/speed')
+        .then(r => r.ok ? r.text() : null)
+        .then(val => {
+            if (val !== null && !Number.isNaN(Number(val))) {
+                updateSpeedUI(val);
+            }
+        })
+        .catch(() => {});
+
+    fetch('/ramp')
+        .then(r => r.ok ? r.text() : null)
+        .then(val => {
+            if (val === 'true' || val === 'false') {
+                document.getElementById('ramp-toggle').checked = (val === 'true');
+            }
+        })
+        .catch(() => {});
 </script>
 
 </body>

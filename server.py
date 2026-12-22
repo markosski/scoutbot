@@ -30,9 +30,9 @@ def serial_conn():
 def read():
     print("Start UDP listener")
     while True:
-        # Receive data from the client
-        data, client_address = udp_socket.recvfrom(1)  # Buffer size is 1024 bytes
-        print(f"Received message from {client_address}: {data.decode()}")
+        # Receive data from the client (e.g. "f192\n", "s0\n")
+        data, client_address = udp_socket.recvfrom(64)
+        print(f"Received message from {client_address}: {data.decode(errors='replace').strip()}")
         ser.write(data)
 
 if __name__ == '__main__':

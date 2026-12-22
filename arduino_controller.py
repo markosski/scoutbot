@@ -7,5 +7,6 @@ ser = serial.Serial(
 )
 
 while True:
-    user_input = input("Enter movement (s, f, b, l, r, x, y): ")
-    ser.write(bytes(user_input, 'utf-8'))
+    user_input = input("Enter movement + optional PWM (e.g. f192, l140, s): ").strip()
+    if user_input:
+        ser.write(bytes(user_input + "\n", 'utf-8'))

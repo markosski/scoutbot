@@ -3,6 +3,7 @@
 # http://picamera.readthedocs.io/en/latest/recipes2.html#web-streaming
 
 import io
+import os
 import picamera2
 from picamera2.outputs import FileOutput
 import logging
@@ -18,7 +19,7 @@ PAGE="""\
 </head>
 <body>
 <center><h1>Raspberry Pi - Surveillance Camera</h1></center>
-<center><img src="stream.mjpg" width="640" height="480"></center>
+<center><img src="stream.mjpg" style="max-width: 100%; height: auto;"></center>
 </body>
 </html>
 """
@@ -93,14 +94,77 @@ class StreamingServer(socketserver.ThreadingMixIn, server.HTTPServer):
     allow_reuse_address = True
     daemon_threads = True
 
+def select_full_fov_mode(camera):
+    """Pick the fastest sensor mode covering the full active sensor area."""
+    modes = getattr(camera, "sensor_modes", None) or []
+    if not modes:
+        return None
+    return max(
+        modes,
+        key=lambda m: (
+            m["crop_limits"][2] * m["crop_limits"][3],
+            m.get("fps", 0),
+        ),
+    )
+
+
+def compute_main_size(sensor_size, target_width=640):
+    """Scale sensor_size to target_width while preserving native aspect ratio (even dims)."""
+    sensor_w, sensor_h = sensor_size
+    width = min(target_width, sensor_w)
+    width = max(2, (width // 2) * 2)
+    height = max(2, int(round(width * sensor_h / sensor_w / 2)) * 2)
+    return (width, height)
+
+
+def create_full_fov_video_config(camera, target_width=640, transform=None):
+    mode = select_full_fov_mode(camera)
+    kwargs = {}
+    if transform is not None:
+        kwargs["transform"] = transform
+
+    if mode is None:
+        main_size = compute_main_size(camera.sensor_resolution, target_width)
+        return camera.create_video_configuration(main={"size": main_size}, **kwargs), None
+
+    main_size = compute_main_size(mode["size"], target_width)
+    try:
+        config = camera.create_video_configuration(
+            main={"size": main_size},
+            sensor={"output_size": mode["size"]},
+            **kwargs,
+        )
+    except TypeError:
+        # Fallback for older picamera2 versions without the `sensor` kwarg
+        config = camera.create_video_configuration(
+            main={"size": main_size},
+            raw={"size": mode["size"]},
+            **kwargs,
+        )
+    return config, mode
+
+
+logging.basicConfig(level=logging.INFO)
+
+# Set CAMERA_FLIP_180=1 if the camera is mounted upside down.
+flip_180 = os.environ.get("CAMERA_FLIP_180", "0").lower() in ("1", "true", "yes")
+camera_transform = Transform(hflip=1, vflip=1) if flip_180 else Transform()
+
 with picamera2.Picamera2() as camera:
-    camera.configure(camera.create_video_configuration(main={"size": (640, 480)}, transform=Transform(hflip=1, vflip=1)))
-    #camera.video_configuration.controls.FrameRate = 25.0
-    
-    camera.configure("video")
-    
-    #Uncomment the next line to change your Pi's Camera rotation (in degrees)
-    #camera.rotation = 90
+    config, selected_mode = create_full_fov_video_config(
+        camera,
+        target_width=640,
+        transform=camera_transform,
+    )
+    camera.configure(config)
+    logging.info(
+        "Camera configured: sensor_resolution=%s selected_mode=%s main=%s flip_180=%s",
+        camera.sensor_resolution,
+        selected_mode["size"] if selected_mode else None,
+        config["main"]["size"],
+        flip_180,
+    )
+
     encoder = picamera2.encoders.MJPEGEncoder(bitrate=10000000)
     output = StreamingOutputBuffered()
     camera.start_recording(encoder, FileOutput(output))

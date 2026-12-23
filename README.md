@@ -6,7 +6,8 @@ Remote-controlled 4-wheel mecanum robot powered by a Raspberry Pi (Rust Axum web
 
 - **Protocol:** `axum_server` sends newline-delimited commands every `50 ms` over UDP (`127.0.0.1:12345`) to `server.py`, which forwards them over serial (`9600` baud) to `driver.ino`:
   - Movement: `<dir><pwm>\n` (e.g. `f191\n`, `l128\n`), where `<dir>` is `f`, `b`, `l`, `r`, `x`, `y` and `<pwm>` is `0..255`.
-  - Stop: `s0\n` (also triggered automatically by the Arduino watchdog if no command arrives for `150 ms`).
+  - Stop: `s0\n` (also triggered automatically by `axum_server` if no client heartbeat arrives for `750 ms`, and by the Arduino watchdog if no serial command arrives for `150 ms`).
+  - Client heartbeat: while a movement button or key is held, `index.html` renews `POST /move/<dir>` every `250 ms` (extended in-place on the server without resetting the ramp) and aborts any in-flight move request before sending `POST /stop` on release.
 - **Speed slider:** `50%`–`100%` (with quick presets `50%`, `65%`, `80%`, `100%`) to avoid stalling L298N + mecanum wheels at very low duty cycles.
 - **Easy start (toggleable in UI):** When enabled, each new move ramps PWM over the first 5 impulses (`250 ms`) starting from the slider's `50%` minimum (`128` PWM) up to the slider's target PWM (so at `50%` the ramp is a no-op). When toggled off, commands jump straight to the slider's target PWM (e.g. `255` at `100%`).
 

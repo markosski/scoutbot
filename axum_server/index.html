@@ -576,26 +576,98 @@
         }
     }
 
-    function sendCommand(command) {
-        const url = command === 's' ? `/stop` : `/move/${command}`;
+    const MOVE_HEARTBEAT_MS = 250;
+    let moveHeartbeatTimer = null;
+    let moveAbortController = null;
+    let activeCommand = null;
 
-        fetch(url, {
+    function abortInFlightMove() {
+        if (moveAbortController !== null) {
+            moveAbortController.abort();
+            moveAbortController = null;
+        }
+    }
+
+    function clearMoveHeartbeat() {
+        if (moveHeartbeatTimer !== null) {
+            clearInterval(moveHeartbeatTimer);
+            moveHeartbeatTimer = null;
+        }
+    }
+
+    function sendMoveRequest(command) {
+        abortInFlightMove();
+        const controller = new AbortController();
+        moveAbortController = controller;
+
+        fetch(`/move/${command}`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ command })
+            body: JSON.stringify({ command }),
+            signal: controller.signal,
         })
         .then(response => {
-            if (response.ok) {
-                console.log(`Command ${command} sent successfully.`);
-            } else {
+            if (moveAbortController === controller) {
+                moveAbortController = null;
+            }
+            if (!response.ok) {
                 console.error('Error sending command:', response.statusText);
             }
         })
         .catch(error => {
-            console.error('Fetch error:', error);
+            if (moveAbortController === controller) {
+                moveAbortController = null;
+            }
+            if (error.name !== 'AbortError') {
+                console.error('Fetch error:', error);
+            }
         });
+    }
+
+    function sendStopRequest(retriesLeft = 1) {
+        fetch('/stop', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ command: 's' }),
+            keepalive: true,
+        })
+        .then(response => {
+            if (!response.ok) {
+                console.error('Error sending stop:', response.statusText);
+            }
+        })
+        .catch(error => {
+            console.error('Stop fetch error:', error);
+            if (retriesLeft > 0 && activeCommand === null) {
+                setTimeout(() => {
+                    if (activeCommand === null) {
+                        sendStopRequest(retriesLeft - 1);
+                    }
+                }, 100);
+            }
+        });
+    }
+
+    function startMovement(command) {
+        if (command === 's') {
+            stopAllMovement();
+            return;
+        }
+        clearMoveHeartbeat();
+        activeCommand = command;
+        setActiveButton(command);
+        sendMoveRequest(command);
+        moveHeartbeatTimer = setInterval(() => {
+            if (activeCommand === command) {
+                sendMoveRequest(command);
+            } else {
+                clearMoveHeartbeat();
+            }
+        }, MOVE_HEARTBEAT_MS);
     }
 
     const KEY_TO_COMMAND = {
@@ -649,37 +721,54 @@
     }
 
     function stopAllMovement() {
+        clearMoveHeartbeat();
+        abortInFlightMove();
         activeKey = null;
         activePointerCommand = null;
+        activeCommand = null;
         setActiveButton(null);
-        sendCommand('s');
+        sendStopRequest();
     }
 
     // Wire pointer controls on the on-screen buttons
     commandButtons.forEach((btn, command) => {
+        btn.addEventListener('contextmenu', event => {
+            event.preventDefault();
+        });
+
         btn.addEventListener('pointerdown', event => {
             try {
                 btn.setPointerCapture(event.pointerId);
             } catch (_) {}
             activeKey = null;
+            if (command === 's') {
+                stopAllMovement();
+                activePointerCommand = 's';
+                setActiveButton('s');
+                return;
+            }
             activePointerCommand = command;
-            setActiveButton(command);
-            sendCommand(command);
+            startMovement(command);
         });
 
         const handlePointerEnd = () => {
             if (activePointerCommand === null) {
                 return;
             }
+            const endedCommand = activePointerCommand;
             activePointerCommand = null;
-            if (activeKey === null) {
-                setActiveButton(null);
+            if (endedCommand === 's') {
+                if (activeKey === null) {
+                    setActiveButton(null);
+                }
+                return;
             }
-            sendCommand('s');
+            stopAllMovement();
         };
 
         btn.addEventListener('pointerup', handlePointerEnd);
         btn.addEventListener('pointercancel', handlePointerEnd);
+        btn.addEventListener('lostpointercapture', handlePointerEnd);
     });
 
     // Keyboard controls (W/A/S/D/Q/E + Space)
@@ -709,15 +798,13 @@
         activePointerCommand = null;
 
         if (command === 's') {
-            activeKey = null;
+            stopAllMovement();
             setActiveButton('s');
-            sendCommand('s');
             return;
         }
 
         activeKey = key;
-        setActiveButton(command);
-        sendCommand(command);
+        startMovement(command);
     });
 
     window.addEventListener('keyup', event => {
@@ -735,9 +822,7 @@
         }
 
         if (activeKey !== null && key === activeKey) {
-            activeKey = null;
-            setActiveButton(null);
-            sendCommand('s');
+            stopAllMovement();
         }
     });
 

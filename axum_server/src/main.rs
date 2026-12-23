@@ -9,6 +9,7 @@ use axum::{
 use std::{
     fs,
     net::SocketAddr,
+    process::Command,
     sync::{
         atomic::{AtomicBool, AtomicU8, Ordering},
         Arc,
@@ -191,6 +192,7 @@ async fn main() {
         .route("/speed/:percent", post(set_speed))
         .route("/ramp", get(get_ramp))
         .route("/ramp/:enabled", post(set_ramp))
+        .route("/shutdown", post(shutdown_pi))
         .layer(Extension(state));
 
     // Define the address for the server to bind to
@@ -294,6 +296,34 @@ async fn stop_current_task(Extension(state): Extension<Arc<AppState>>) -> impl I
     } else {
         "No task was running".into_response()
     }
+}
+
+// Handler to stop movement and shut down the Raspberry Pi
+async fn shutdown_pi(Extension(state): Extension<Arc<AppState>>) -> impl IntoResponse {
+    stop_movement(&state).await;
+    send_udp_packet(b"s0\n").await;
+    println!("Shutdown requested via web UI.");
+
+    // Delay briefly so the HTTP response flushes before the OS tears down networking
+    spawn(async {
+        sleep(Duration::from_millis(300)).await;
+        let attempts: &[(&str, &[&str])] = &[
+            ("shutdown", &["-h", "now"]),
+            ("sudo", &["-n", "shutdown", "-h", "now"]),
+            ("sudo", &["-n", "systemctl", "poweroff"]),
+        ];
+
+        for (program, args) in attempts {
+            match Command::new(program).args(*args).status() {
+                Ok(status) if status.success() => return,
+                Ok(status) => eprintln!("{} {:?} exited with {}", program, args, status),
+                Err(err) => eprintln!("Failed to run {} {:?}: {}", program, args, err),
+            }
+        }
+        eprintln!("All shutdown commands failed.");
+    });
+
+    (StatusCode::OK, "Shutting down Raspberry Pi").into_response()
 }
 
 // Helper function to clear the active movement lease and wake the drive loop

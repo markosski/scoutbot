@@ -10,6 +10,24 @@ Remote-controlled 4-wheel mecanum robot powered by a Raspberry Pi (Rust Axum web
 - **Speed slider:** `50%`–`100%` (with quick presets `50%`, `65%`, `80%`, `100%`) to avoid stalling L298N + mecanum wheels at very low duty cycles.
 - **Easy start (toggleable in UI):** When enabled, each new move ramps PWM over the first 5 impulses (`250 ms`) starting from the slider's `50%` minimum (`128` PWM) up to the slider's target PWM (so at `50%` the ramp is a no-op). When toggled off, commands jump straight to the slider's target PWM (e.g. `255` at `100%`).
 
+## Keyboard Controls
+
+The web controller UI (`axum_server/index.html`) supports keyboard driving in addition to the on-screen pointer buttons:
+
+| Key | Action | Command |
+|---|---|---|
+| `W` | Forward | `f` |
+| `S` | Backward | `b` |
+| `A` | Strafe Left | `l` |
+| `D` | Strafe Right | `r` |
+| `Q` | Yaw Left | `x` |
+| `E` | Yaw Right | `y` |
+| `Space` | Stop | `s` (`/stop`) |
+
+- Holding a movement key sends a single move command (key repeats are ignored) and automatically sends `/stop` when released.
+- Switching tabs or losing browser window focus automatically sends `/stop` for safety.
+- Shortcuts are ignored when typing in text inputs and `Space` will not unintentionally toggle controls or scroll the page.
+
 ## Compiling and Flashing the Arduino (`driver.ino`)
 
 > **Important:** If you are flashing directly from the Raspberry Pi, stop `server.py` first so `/dev/ttyACM0` is not locked by the serial bridge.

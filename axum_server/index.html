@@ -38,6 +38,38 @@
         button:hover {
             background-color: #0056b3;
         }
+        .controller button {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 10px 8px;
+            font-size: 16px;
+            line-height: 1.15;
+        }
+        .controller button.active,
+        .controller button:active {
+            background-color: #004494;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3), 0 0 0 3px rgba(0, 123, 255, 0.45);
+            transform: translateY(1px);
+        }
+        .key-hint {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+            font-weight: bold;
+            line-height: 1;
+            padding: 3px 6px;
+            border-radius: 4px;
+            background-color: rgba(255, 255, 255, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            color: #ffffff;
+            pointer-events: none;
+        }
+        .controller button.active .key-hint {
+            background-color: rgba(255, 255, 255, 0.35);
+            border-color: rgba(255, 255, 255, 0.7);
+        }
         .noselect {
             -webkit-touch-callout: none;
             -webkit-user-select: none;
@@ -204,13 +236,34 @@
 </div>
 
 <div class="controller">
-    <button class="noselect" onpointerdown="sendCommand('f')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 2;">Fwd</button>
-    <button class="noselect" onpointerdown="sendCommand('l')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 1;">Left</button>
-    <button class="noselect" onpointerdown="sendCommand('x')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 1;">Yaw Left</button>
-    <button class="noselect" onpointerdown="sendCommand('s')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 3; grid-column: 2;">Stop</button>
-    <button class="noselect" onpointerdown="sendCommand('y')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 1; grid-column: 3;">Yaw Right</button>
-    <button class="noselect" onpointerdown="sendCommand('r')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 3;">Right</button>
-    <button class="noselect" onpointerdown="sendCommand('b')" onpointerup="sendCommand('s')" onpointercancel="sendCommand('s')" style="grid-row: 2; grid-column: 2;">Bwd</button>
+    <button type="button" class="noselect" data-command="x" data-key="q" style="grid-row: 1; grid-column: 1;">
+        <span class="btn-label">Yaw Left</span>
+        <kbd class="key-hint">Q</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="f" data-key="w" style="grid-row: 1; grid-column: 2;">
+        <span class="btn-label">Fwd</span>
+        <kbd class="key-hint">W</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="y" data-key="e" style="grid-row: 1; grid-column: 3;">
+        <span class="btn-label">Yaw Right</span>
+        <kbd class="key-hint">E</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="l" data-key="a" style="grid-row: 2; grid-column: 1;">
+        <span class="btn-label">Left</span>
+        <kbd class="key-hint">A</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="b" data-key="s" style="grid-row: 2; grid-column: 2;">
+        <span class="btn-label">Bwd</span>
+        <kbd class="key-hint">S</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="r" data-key="d" style="grid-row: 2; grid-column: 3;">
+        <span class="btn-label">Right</span>
+        <kbd class="key-hint">D</kbd>
+    </button>
+    <button type="button" class="noselect" data-command="s" data-key=" " style="grid-row: 3; grid-column: 2;">
+        <span class="btn-label">Stop</span>
+        <kbd class="key-hint">Space</kbd>
+    </button>
 </div>
 
 <script>
@@ -281,6 +334,160 @@
             console.error('Fetch error:', error);
         });
     }
+
+    const KEY_TO_COMMAND = {
+        w: 'f',
+        s: 'b',
+        a: 'l',
+        d: 'r',
+        q: 'x',
+        e: 'y',
+        ' ': 's',
+    };
+
+    const commandButtons = new Map();
+    document.querySelectorAll('.controller button[data-command]').forEach(btn => {
+        commandButtons.set(btn.dataset.command, btn);
+    });
+
+    let activeKey = null;
+    let activePointerCommand = null;
+
+    function setActiveButton(command) {
+        commandButtons.forEach((btn, cmd) => {
+            btn.classList.toggle('active', cmd === command);
+        });
+    }
+
+    function normalizeKey(event) {
+        if (event.code === 'Space' || event.key === ' ') {
+            return ' ';
+        }
+        return typeof event.key === 'string' ? event.key.toLowerCase() : '';
+    }
+
+    function isTextInputTarget(target) {
+        if (!target || !(target instanceof Element)) {
+            return false;
+        }
+        if (target.isContentEditable) {
+            return true;
+        }
+        const tag = target.tagName;
+        if (tag === 'TEXTAREA' || tag === 'SELECT') {
+            return true;
+        }
+        if (tag === 'INPUT') {
+            const type = (target.getAttribute('type') || 'text').toLowerCase();
+            const nonTextTypes = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset']);
+            return !nonTextTypes.has(type);
+        }
+        return false;
+    }
+
+    function stopAllMovement() {
+        activeKey = null;
+        activePointerCommand = null;
+        setActiveButton(null);
+        sendCommand('s');
+    }
+
+    // Wire pointer controls on the on-screen buttons
+    commandButtons.forEach((btn, command) => {
+        btn.addEventListener('pointerdown', event => {
+            try {
+                btn.setPointerCapture(event.pointerId);
+            } catch (_) {}
+            activeKey = null;
+            activePointerCommand = command;
+            setActiveButton(command);
+            sendCommand(command);
+        });
+
+        const handlePointerEnd = () => {
+            if (activePointerCommand === null) {
+                return;
+            }
+            activePointerCommand = null;
+            if (activeKey === null) {
+                setActiveButton(null);
+            }
+            sendCommand('s');
+        };
+
+        btn.addEventListener('pointerup', handlePointerEnd);
+        btn.addEventListener('pointercancel', handlePointerEnd);
+    });
+
+    // Keyboard controls (W/A/S/D/Q/E + Space)
+    window.addEventListener('keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) {
+            return;
+        }
+        if (isTextInputTarget(event.target)) {
+            return;
+        }
+
+        const key = normalizeKey(event);
+        const command = KEY_TO_COMMAND[key];
+        if (!command) {
+            return;
+        }
+
+        // Prevent Space from scrolling or triggering focused controls (e.g. ramp toggle / preset buttons)
+        if (key === ' ') {
+            event.preventDefault();
+        }
+
+        if (event.repeat) {
+            return;
+        }
+
+        activePointerCommand = null;
+
+        if (command === 's') {
+            activeKey = null;
+            setActiveButton('s');
+            sendCommand('s');
+            return;
+        }
+
+        activeKey = key;
+        setActiveButton(command);
+        sendCommand(command);
+    });
+
+    window.addEventListener('keyup', event => {
+        if (isTextInputTarget(event.target)) {
+            return;
+        }
+
+        const key = normalizeKey(event);
+        if (key === ' ') {
+            event.preventDefault();
+            if (activeKey === null && activePointerCommand === null) {
+                setActiveButton(null);
+            }
+            return;
+        }
+
+        if (activeKey !== null && key === activeKey) {
+            activeKey = null;
+            setActiveButton(null);
+            sendCommand('s');
+        }
+    });
+
+    // Focus-loss safety: always stop if the window loses focus or tab is hidden
+    window.addEventListener('blur', () => {
+        stopAllMovement();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            stopAllMovement();
+        }
+    });
 
     // Sync initial speed slider and ramp toggle with server state
     fetch('/speed')
